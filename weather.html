@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hava Proqnozu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --secondary: #1e40af;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+            min-height: 100vh;
+            position: relative; /* Dil menyusunu pozisiyalamaq üçün */
+        }
+        
+        .weather-card {
+            background: linear-gradient(145deg, #ffffff, #f8fafc);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .weather-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
+        }
+        
+        .search-container {
+            backdrop-filter: blur(10px);
+            background-color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .temperature {
+            font-size: 4rem;
+            font-weight: 300;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .weather-icon {
+            font-size: 3rem;
+            color: var(--primary);
+        }
+        
+        .time-container {
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            color: white;
+        }
+        
+        .autocomplete-items {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .loading-spinner {
+            border-top-color: var(--primary);
+        }
+
+        /* Dil Menyusu Animasiyası */
+        .fade-enter {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        .fade-enter-active {
+            opacity: 1;
+            transform: translateY(0);
+            transition: opacity 0.3s, transform 0.3s;
+        }
+    </style>
+</head>
+<body class="p-4 pt-16 md:pt-4"> <div class="absolute top-4 right-4 z-50">
+        <div class="relative inline-block text-left">
+            <div>
+                <button type="button" onclick="toggleLanguageMenu()" class="inline-flex justify-between items-center w-32 rounded-full border border-gray-300 shadow-sm px-4 py-2 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all" id="menu-button" aria-expanded="true" aria-haspopup="true">
+                    <div class="flex items-center">
+                        <img id="currentFlag" src="https://flagcdn.com/w40/tr.png" alt="Flag" class="w-5 h-5 rounded-full mr-2 object-cover">
+                        <span id="currentLangLabel">Türkçe</span>
+                    </div>
+                    <i class="fas fa-chevron-down ml-2 text-xs text-gray-400"></i>
+                </button>
+            </div>
+
+            <div id="languageMenu" class="hidden origin-top-right absolute right-0 mt-2 w-32 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 focus:outline-none overflow-hidden transform transition-all duration-200" role="menu" aria-orientation="vertical" aria-labelledby="menu-button" tabindex="-1">
+                <div class="py-1" role="none">
+                    <a href="#" onclick="changeLanguage('tr')" class="text-gray-700 hover:bg-blue-50 flex items-center px-4 py-3 text-sm transition-colors" role="menuitem">
+                        <img src="https://flagcdn.com/w40/tr.png" alt="TR" class="w-5 h-5 rounded-full mr-3 shadow-sm">
+                        <span class="font-medium">Türkçe</span>
+                    </a>
+                    <a href="#" onclick="changeLanguage('en')" class="text-gray-700 hover:bg-blue-50 flex items-center px-4 py-3 text-sm transition-colors" role="menuitem">
+                        <img src="https://flagcdn.com/w40/gb.png" alt="EN" class="w-5 h-5 rounded-full mr-3 shadow-sm">
+                        <span class="font-medium">English</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto mt-6">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2" data-i18n="appTitle">Hava Proqnozu</h1>
+            <p class="text-gray-600" data-i18n="appSubtitle">Dünya üzrə canlı hava məlumatları</p>
+        </div>
+        
+        <div class="md:flex justify-between items-center mb-8 gap-4">
+            <div class="relative w-full md:w-2/3 mb-4 md:mb-0">
+                <div class="search-container flex items-center rounded-full px-6 py-3 shadow-md">
+                    <i class="fas fa-search text-gray-500 mr-3"></i>
+                    <input type="text" id="searchInput" class="w-full bg-transparent outline-none" placeholder="Şehir veya bölge ara..." autocomplete="off">
+                    <div id="autocompleteResults" class="autocomplete-items absolute left-0 right-0 top-full mt-1 z-10 bg-white rounded-xl shadow-lg hidden p-2"></div>
+                </div>
+            </div>
+            
+            <div class="time-container rounded-xl px-6 py-3 shadow-md text-center md:text-right">
+                <div id="liveClock" class="text-white font-medium"></div>
+            </div>
+        </div>
+        
+        <div id="weatherContainer" class="weather-card p-6 mb-8">
+            <div id="loadingIndicator" class="text-center py-10">
+                <div class="inline-block h-8 w-8 border-4 border-blue-100 rounded-full loading-spinner animate-spin"></div>
+                <p class="mt-2 text-gray-600" data-i18n="loading">Hava məlumatları yüklənir...</p>
+            </div>
+            
+            <div id="weatherContent" class="hidden">
+                <div class="flex flex-col md:flex-row items-center justify-between mb-6">
+                    <div class="mb-6 md:mb-0 text-center md:text-left">
+                        <h2 id="locationName" class="text-2xl font-bold text-gray-800 mb-1"></h2>
+                        <p id="currentDate" class="text-gray-600"></p>
+                    </div>
+                    <div id="weatherIcon" class="weather-icon mb-6 md:mb-0"></div>
+                </div>
+                
+                <div class="text-center mb-8">
+                    <div id="currentTemp" class="temperature"></div>
+                    <p id="weatherDescription" class="text-gray-600 text-lg capitalize"></p>
+                </div>
+                
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-gray-50 p-4 rounded-xl text-center">
+                        <div class="text-gray-500 mb-2" data-i18n="feelsLike">Hissedilen</div>
+                        <div id="feelsLike" class="font-medium text-gray-800"></div>
+                    </div>
+                    <div class="bg-gray-50 p-4 rounded-xl text-center">
+                        <div class="text-gray-500 mb-2" data-i18n="humidity">Nəm</div>
+                        <div id="humidity" class="font-medium text-gray-800"></div>
+                    </div>
+                    <div class="bg-gray-50 p-4 rounded-xl text-center">
+                        <div class="text-gray-500 mb-2" data-i18n="wind">Külək</div>
+                        <div id="windSpeed" class="font-medium text-gray-800"></div>
+                    </div>
+                    <div class="bg-gray-50 p-4 rounded-xl text-center">
+                        <div class="text-gray-500 mb-2" data-i18n="pressure">Təzyiq</div>
+                        <div id="pressure" class="font-medium text-gray-800"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <h3 class="text-xl font-bold text-gray-800 mb-4" data-i18n="forecastTitle">5 Günlük Təxmin</h3>
+        <div id="forecastContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+            </div>
+        
+        <h3 class="text-xl font-bold text-gray-800 mb-4" data-i18n="mapTitle">Məkan Xəritəsi</h3>
+        <div class="weather-card p-4 h-64 rounded-xl overflow-hidden">
+            <div id="map" class="h-full w-full rounded-lg flex items-center justify-center bg-gray-100">
+                <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d194348.04399647702!2d49.79322446583516!3d40.39448058347215!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40307d6bd6211cf9%3A0x343f6b5e7ae56c6b!2sBaku%2C%20Azerbaijan!5e0!3m2!1sen!2sus!4v1700000000000!5m2!1sen!2sus" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+        </div>
+        
+        <div class="text-center mt-8 text-gray-600">
+            <p data-i18n="footerText">© 2025 Hava Proqnozu - Real zamanlı hava məlumatları</p>
+            <p class="text-sm mt-2"><span data-i18n="lastUpdate">Son yeniləmə:</span> <span id="lastUpdated"></span></p>
+        </div>
+    </div>
+
+    <script>
+        // API Anahtarı
+        const WEATHER_API_KEY = '9f665da757c942c8b7d194728250512';
+        
+        // Dil Konfiqurasiyası (YENİ)
+        let currentLang = 'tr';
+        
+        const translations = {
+            tr: {
+                appTitle: "Hava Durumu",
+                appSubtitle: "Dünya çapında canlı hava durumu verileri",
+                searchPlaceholder: "Şehir veya bölge ara...",
+                loading: "Hava durumu verileri yükleniyor...",
+                feelsLike: "Hissedilen",
+                humidity: "Nem",
+                wind: "Rüzgar",
+                pressure: "Basınç",
+                forecastTitle: "5 Günlük Tahmin",
+                mapTitle: "Konum Haritası",
+                footerText: "© 2025 Hava Durumu - Gerçek zamanlı veriler",
+                lastUpdate: "Son güncelleme:",
+                notFound: "Sonuç bulunamadı",
+                conditions: {
+                    'Açıq': 'Açık',
+                    'Bulutlu': 'Bulutlu',
+                    'Yağışlı': 'Yağmurlu',
+                    'Qarlı': 'Karlı'
+                }
+            },
+            en: {
+                appTitle: "Weather Forecast",
+                appSubtitle: "Live weather data worldwide",
+                searchPlaceholder: "Search city or region...",
+                loading: "Loading weather data...",
+                feelsLike: "Feels Like",
+                humidity: "Humidity",
+                wind: "Wind",
+                pressure: "Pressure",
+                forecastTitle: "5-Day Forecast",
+                mapTitle: "Location Map",
+                footerText: "© 2025 Weather App - Real-time data",
+                lastUpdate: "Last updated:",
+                notFound: "No results found",
+                conditions: {
+                    'Açıq': 'Clear',
+                    'Bulutlu': 'Cloudy',
+                    'Yağışlı': 'Rainy',
+                    'Qarlı': 'Snowy'
+                }
+            }
+        };
+
+        // DOM Elemanları
+        const searchInput = document.getElementById('searchInput');
+        const autocompleteResults = document.getElementById('autocompleteResults');
+        const liveClock = document.getElementById('liveClock');
+        const weatherContainer = document.getElementById('weatherContainer');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const weatherContent = document.getElementById('weatherContent');
+        const locationName = document.getElementById('locationName');
+        const currentDate = document.getElementById('currentDate');
+        const weatherIcon = document.getElementById('weatherIcon');
+        const currentTemp = document.getElementById('currentTemp');
+        const weatherDescription = document.getElementById('weatherDescription');
+        const feelsLike = document.getElementById('feelsLike');
+        const humidity = document.getElementById('humidity');
+        const windSpeed = document.getElementById('windSpeed');
+        const pressure = document.getElementById('pressure');
+        const forecastContainer = document.getElementById('forecastContainer');
+        const lastUpdated = document.getElementById('lastUpdated');
+        
+        // Başlangıç şehri
+        let currentCity = 'Bakü, AZ';
+        
+        // Sayfa yüklendiğinde
+        document.addEventListener('DOMContentLoaded', () => {
+            updateClock();
+            setInterval(updateClock, 1000);
+            fetchWeatherData(currentCity);
+            
+            // Arama inputuna event listener ekle
+            searchInput.addEventListener('input', handleSearchInput);
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    fetchWeatherData(searchInput.value);
+                }
+            });
+
+            // Tıklama dışındaysa menüyü kapat
+            document.addEventListener('click', (e) => {
+                const menu = document.getElementById('languageMenu');
+                const button = document.getElementById('menu-button');
+                if (!menu.contains(e.target) && !button.contains(e.target)) {
+                    menu.classList.add('hidden');
+                }
+            });
+        });
+
+        // DİL FONKSİYONLARI (YENİ)
+        function toggleLanguageMenu() {
+            const menu = document.getElementById('languageMenu');
+            menu.classList.toggle('hidden');
+        }
+
+        function changeLanguage(lang) {
+            currentLang = lang;
+            
+            // Bayrak ve etiket güncelleme
+            const flagImg = document.getElementById('currentFlag');
+            const langLabel = document.getElementById('currentLangLabel');
+            
+            if (lang === 'tr') {
+                flagImg.src = 'https://flagcdn.com/w40/tr.png';
+                langLabel.textContent = 'Türkçe';
+            } else {
+                flagImg.src = 'https://flagcdn.com/w40/gb.png';
+                langLabel.textContent = 'English';
+            }
+            
+            // Menüyü kapat
+            document.getElementById('languageMenu').classList.add('hidden');
+            
+            // Arayüz metinlerini güncelle
+            updateInterfaceLanguage();
+            
+            // Veriyi yeniden yükle (tarih formatı vs. için)
+            fetchWeatherData(currentCity);
+        }
+
+        function updateInterfaceLanguage() {
+            const t = translations[currentLang];
+            
+            // data-i18n etiketli tüm elementleri güncelle
+            document.querySelectorAll('[data-i18n]').forEach(element => {
+                const key = element.getAttribute('data-i18n');
+                if (t[key]) {
+                    element.textContent = t[key];
+                }
+            });
+            
+            // Placeholder'ı güncelle
+            searchInput.placeholder = t.searchPlaceholder;
+        }
+        
+        // Canlı saat güncelleme
+        function updateClock() {
+            const now = new Date();
+            const locale = currentLang === 'tr' ? 'tr-TR' : 'en-US'; // Dile göre format
+            
+            const timeString = now.toLocaleTimeString(locale, {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            
+            const dateOptions = { weekday: 'long', day: 'numeric', month: 'long' };
+            const dateString = now.toLocaleDateString(locale, dateOptions);
+            
+            liveClock.innerHTML = `${dateString} | ${timeString}`;
+        }
+        
+        // Hava durumu verilerini getir
+        async function fetchWeatherData(city) {
+            let mockData = {
+                location: {
+                    name: city.split(',')[0],
+                    country: city.split(',')[1]?.trim() || 'AZ',
+                    localtime: new Date().toISOString()
+                },
+                current: {
+                    temp_c: Math.round(Math.random() * 15 + 15),
+                    condition: {
+                        text: ['Açıq', 'Bulutlu', 'Yağışlı', 'Qarlı'][Math.floor(Math.random() * 4)],
+                        icon: '//cdn.weatherapi.com/weather/64x64/day/113.png'
+                    },
+                    feelslike_c: Math.round(Math.random() * 15 + 12),
+                    humidity: Math.round(Math.random() * 50 + 30),
+                    wind_kph: Math.round(Math.random() * 20 + 5),
+                    pressure_mb: Math.round(Math.random() * 30 + 990)
+                },
+                forecast: {
+                    forecastday: Array(5).fill().map((_, i) => {
+                        const date = new Date();
+                        date.setDate(date.getDate() + i + 1);
+                        return {
+                            date: date.toISOString().split('T')[0],
+                            day: {
+                                maxtemp_c: Math.round(Math.random() * 10 + 20),
+                                mintemp_c: Math.round(Math.random() * 10 + 10),
+                                condition: {
+                                    text: ['Açıq', 'Bulutlu', 'Yağışlı', 'Qarlı'][Math.floor(Math.random() * 4)],
+                                    icon: '//cdn.weatherapi.com/weather/64x64/day/113.png'
+                                }
+                            }
+                        };
+                    })
+                }
+            };
+            
+            try {
+                loadingIndicator.classList.remove('hidden');
+                weatherContent.classList.add('hidden');
+                
+                // Simüle edilmiş gecikme
+                await new Promise(r => setTimeout(r, 500));
+                
+                const data = mockData;
+                displayWeatherData(data);
+            } catch (error) {
+                console.error('Hata:', error);
+                loadingIndicator.classList.add('hidden');
+            }
+        }
+        
+        // Hava durumu verilerini göster
+        function displayWeatherData(data) {
+            loadingIndicator.classList.add('hidden');
+            weatherContent.classList.remove('hidden');
+            
+            const locale = currentLang === 'tr' ? 'tr-TR' : 'en-US';
+            const t = translations[currentLang];
+            
+            // Konum
+            locationName.textContent = `${data.location.name}, ${data.location.country}`;
+            currentCity = `${data.location.name}, ${data.location.country}`;
+            
+            // Tarih
+            const localDate = new Date(data.location.localtime);
+            const dateOptions = { weekday: 'long', day: 'numeric', month: 'long' };
+            currentDate.textContent = localDate.toLocaleDateString(locale, dateOptions);
+            
+            // Sıcaklık
+            currentTemp.textContent = `${data.current.temp_c}°C`;
+            
+            // Hava durumu çevirisi
+            let conditionText = data.current.condition.text;
+            if (t.conditions[conditionText]) {
+                conditionText = t.conditions[conditionText];
+            }
+            
+            weatherDescription.textContent = conditionText;
+            weatherIcon.innerHTML = `<img src="https:${data.current.condition.icon.replace('64x64', '128x128')}" alt="${conditionText}" class="w-24 h-24">`;
+            
+            // Detaylar
+            feelsLike.textContent = `${data.current.feelslike_c}°C`;
+            humidity.textContent = `${data.current.humidity}%`;
+            windSpeed.textContent = `${data.current.wind_kph} km/h`; // Birim değişebilir ama basit tutuyoruz
+            pressure.textContent = `${data.current.pressure_mb} mb`;
+            
+            // Tahminler
+            forecastContainer.innerHTML = '';
+            data.forecast.forecastday.forEach(day => {
+                const date = new Date(day.date);
+                
+                let dayCondition = day.day.condition.text;
+                if (t.conditions[dayCondition]) {
+                    dayCondition = t.conditions[dayCondition];
+                }
+
+                const dayElement = document.createElement('div');
+                dayElement.className = 'weather-card p-4 text-center';
+                
+                dayElement.innerHTML = `
+                    <div class="font-medium mb-2">${date.toLocaleDateString(locale, { weekday: 'short' })}</div>
+                    <img src="https:${day.day.condition.icon}" alt="${dayCondition}" class="mx-auto w-12 h-12 mb-2">
+                    <div class="flex justify-center gap-2">
+                        <span class="font-bold text-gray-800">${day.day.maxtemp_c}°</span>
+                        <span class="text-gray-500">${day.day.mintemp_c}°</span>
+                    </div>
+                `;
+                
+                forecastContainer.appendChild(dayElement);
+            });
+            
+            // Son güncelleme
+            lastUpdated.textContent = new Date().toLocaleTimeString(locale);
+            
+            // Harita
+            updateMap(data.location.name);
+        }
+        
+        function updateMap(city) {
+            const mapElement = document.getElementById('map');
+            if(city.includes("Bakü") || city.includes("Baku")) {
+                mapElement.innerHTML = `
+                    <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d194348.04399647702!2d49.79322446583516!3d40.39448058347215!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x40307d6bd6211cf9%3A0x343f6b5e7ae56c6b!2sBaku%2C%20Azerbaijan!5e0!3m2!1sen!2sus!4v1700000000000!5m2!1sen!2sus" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                `;
+            } else {
+                mapElement.innerHTML = `
+                    <img src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/9f0c370b-763f-4c5d-82e9-2c53ae89e9bf.png" alt="${city} Map" class="w-full h-full object-cover rounded-lg">
+                `;
+            }
+        }
+        
+        async function handleSearchInput() {
+            const query = searchInput.value.trim();
+            if (query.length < 2) {
+                autocompleteResults.classList.add('hidden');
+                return;
+            }
+            
+            const mockCities = [
+                "Bakı, AZ", "İstanbul, TR", "Ankara, TR", "İzmir, TR", "Antalya, TR",
+                "London, UK", "Paris, FR", "Berlin, DE", "New York, US", "Tokyo, JP",
+                "Sumqayıt, AZ", "Gəncə, AZ", "Şəki, AZ", "Lənkəran, AZ"
+            ];
+            
+            const filteredCities = mockCities.filter(city => 
+                city.toLowerCase().includes(query.toLowerCase())
+            );
+            
+            if (filteredCities.length > 0) {
+                autocompleteResults.innerHTML = filteredCities.map(city => `
+                    <div class="p-3 hover:bg-blue-50 rounded-lg cursor-pointer" onclick="selectCity('${city}')">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-map-marker-alt text-gray-400"></i>
+                            <div>
+                                <div class="font-medium">${city.split(',')[0]}</div>
+                                <div class="text-sm text-gray-500">${city.split(',')[1]?.trim() || ''}</div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+                
+                autocompleteResults.classList.remove('hidden');
+            } else {
+                const t = translations[currentLang];
+                autocompleteResults.innerHTML = `
+                    <div class="p-3 text-gray-500">
+                        <i class="fas fa-exclamation-circle mr-2"></i>
+                        ${t.notFound}
+                    </div>
+                `;
+                autocompleteResults.classList.remove('hidden');
+            }
+        }
+        
+        function selectCity(city) {
+            searchInput.value = city.split(',')[0];
+            autocompleteResults.classList.add('hidden');
+            fetchWeatherData(city);
+        }
+    </script>
+</body>
+</html>
